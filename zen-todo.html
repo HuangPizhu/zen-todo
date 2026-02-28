@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>禅意清单 - 告别混乱</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto+Sans+SC', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .task-enter {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .urgent-important { border-left: 4px solid #ef4444; }
+        .important-not-urgent { border-left: 4px solid #f59e0b; }
+        .urgent-not-important { border-left: 4px solid #3b82f6; }
+        .neither { border-left: 4px solid #94a3b8; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div id="app" class="max-w-5xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">禅意清单</h1>
+                <p class="text-slate-500">清空大脑，专注当下</p>
+            </div>
+            <div class="text-right">
+                <div id="stats" class="text-sm font-medium text-slate-600 bg-white px-4 py-2 rounded-full shadow-sm">
+                    完成度: 0%
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Sidebar: Add Task -->
+            <div class="lg:col-span-1">
+                <div class="glass-card p-6 rounded-2xl shadow-xl sticky top-8">
+                    <h2 class="text-xl font-semibold mb-4 flex items-center">
+                        <i class="fas fa-plus-circle mr-2 text-indigo-500"></i> 新任务
+                    </h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm text-slate-500 mb-1">任务描述</label>
+                            <input type="text" id="taskInput" placeholder="输入你想做的事情..." 
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm text-slate-500 mb-1">优先级</label>
+                            <select id="taskPriority" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none">
+                                <option value="1">重要且紧急 (立刻做)</option>
+                                <option value="2">重要不紧急 (计划做)</option>
+                                <option value="3">不重要但紧急 (授权做)</option>
+                                <option value="4">不重要不紧急 (尽量不做)</option>
+                            </select>
+                        </div>
+
+                        <button onclick="addTask()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 rounded-xl transition-all shadow-lg active:transform active:scale-95">
+                            加入清单
+                        </button>
+                    </div>
+
+                    <div class="mt-8 pt-6 border-t border-slate-100">
+                        <h3 class="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">快捷贴士</h3>
+                        <ul class="text-xs text-slate-500 space-y-2">
+                            <li>• 超过2分钟能做完的事，立即去做。</li>
+                            <li>• 每天只给自己定3个“重要且紧急”的任务。</li>
+                            <li>• 整理不是目的，执行才是。</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="flex space-x-2 overflow-x-auto pb-2" id="filterBar">
+                    <button onclick="renderTasks('all')" class="filter-btn bg-slate-800 text-white px-4 py-2 rounded-lg text-sm transition-all">全部</button>
+                    <button onclick="renderTasks('1')" class="filter-btn bg-white text-slate-600 px-4 py-2 rounded-lg text-sm border hover:bg-slate-50 transition-all">重要紧急</button>
+                    <button onclick="renderTasks('2')" class="filter-btn bg-white text-slate-600 px-4 py-2 rounded-lg text-sm border hover:bg-slate-50 transition-all">重要不紧急</button>
+                    <button onclick="renderTasks('done')" class="filter-btn bg-white text-slate-600 px-4 py-2 rounded-lg text-sm border hover:bg-slate-50 transition-all">已完成</button>
+                </div>
+
+                <div id="taskList" class="space-y-3"></div>
+
+                <div id="emptyState" class="hidden flex flex-col items-center justify-center py-20 text-slate-400">
+                    <i class="fas fa-wind text-5xl mb-4 opacity-20"></i>
+                    <p>清单空空如也，享受当下的宁静吧</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tasks = JSON.parse(localStorage.getItem('zen_tasks')) || [];
+        let currentFilter = 'all';
+
+        function saveTasks() {
+            localStorage.setItem('zen_tasks', JSON.stringify(tasks));
+            updateStats();
+        }
+
+        function updateStats() {
+            const doneCount = tasks.filter(t => t.completed).length;
+            const total = tasks.length;
+            const percentage = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+            document.getElementById('stats').innerText = `完成度: ${percentage}% (${doneCount}/${total})`;
+        }
+
+        function addTask() {
+            const input = document.getElementById('taskInput');
+            const priority = document.getElementById('taskPriority');
+            if (!input.value.trim()) return;
+
+            const newTask = {
+                id: Date.now(),
+                text: input.value,
+                priority: priority.value,
+                completed: false
+            };
+
+            tasks.unshift(newTask);
+            input.value = '';
+            saveTasks();
+            renderTasks(currentFilter);
+        }
+
+        function toggleTask(id) {
+            tasks = tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t);
+            saveTasks();
+            renderTasks(currentFilter);
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveTasks();
+            renderTasks(currentFilter);
+        }
+
+        function getPriorityClass(p) {
+            switch(p) {
+                case '1': return 'urgent-important bg-red-50 text-red-700';
+                case '2': return 'important-not-urgent bg-amber-50 text-amber-700';
+                case '3': return 'urgent-not-important bg-blue-50 text-blue-700';
+                default: return 'neither bg-slate-50 text-slate-600';
+            }
+        }
+
+        function getPriorityLabel(p) {
+            switch(p) {
+                case '1': return '重要紧急';
+                case '2': return '重要不紧急';
+                case '3': return '紧急不重要';
+                default: return '闲杂事项';
+            }
+        }
+
+        function renderTasks(filter = 'all') {
+            currentFilter = filter;
+            const container = document.getElementById('taskList');
+            const emptyState = document.getElementById('emptyState');
+            
+            // Update filter UI
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-800', 'text-white');
+                btn.classList.add('bg-white', 'text-slate-600');
+            });
+            // Simplified logic for highlighting current filter button
+            const btns = document.querySelectorAll('.filter-btn');
+            if (filter === 'all') btns[0].classList.add('bg-slate-800', 'text-white');
+            else if (filter === '1') btns[1].classList.add('bg-slate-800', 'text-white');
+            else if (filter === '2') btns[2].classList.add('bg-slate-800', 'text-white');
+            else if (filter === 'done') btns[3].classList.add('bg-slate-800', 'text-white');
+
+            let filtered = tasks;
+            if (filter === 'done') filtered = tasks.filter(t => t.completed);
+            else if (filter !== 'all') filtered = tasks.filter(t => t.priority === filter && !t.completed);
+            else filtered = tasks.filter(t => !t.completed || filter === 'all');
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                container.innerHTML = filtered.map(task => `
+                    <div class="task-enter group flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:shadow-md transition-all ${task.completed ? 'opacity-60' : ''} ${getPriorityClass(task.priority)}">
+                        <div class="flex items-center space-x-4 flex-1">
+                            <button onclick="toggleTask(${task.id})" class="w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all ${task.completed ? 'bg-green-500 border-green-500' : 'hover:border-indigo-500'}">
+                                ${task.completed ? '<i class="fas fa-check text-white text-xs"></i>' : ''}
+                            </button>
+                            <div class="flex flex-col">
+                                <span class="text-sm font-medium ${task.completed ? 'line-through text-slate-400' : 'text-slate-700'}">${task.text}</span>
+                                <span class="text-[10px] uppercase tracking-wider font-bold opacity-70">${getPriorityLabel(task.priority)}</span>
+                            </div>
+                        </div>
+                        <button onclick="deleteTask(${task.id})" class="text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100 p-2">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                `).join('');
+            }
+            updateStats();
+        }
+
+        window.onload = () => renderTasks('all');
+    </script>
+</body>
+</html>
